@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Sloubi</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0b5d48">
+  <style>
+    :root {
+      --felt-dark: #063f34;
+      --felt: #0b5d48;
+      --felt-light: #0e6f55;
+      --ink: #f1f5f9;
+      --accent: #eab308;
+      --accent-weak: #facc15;
+      --die-normal: #f7f3e8;
+      --die-locked: #fff3c4;
+      --die-stroke: #d8d4c9;
+      --pip: #000000;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 30% -10%, rgba(255,255,255,.08), transparent 60%),
+        radial-gradient(900px 500px at 80% 110%, rgba(0,0,0,.25), transparent 55%),
+        repeating-radial-gradient(circle at 20% 30%, rgba(255,255,255,.05) 0 2px, rgba(255,255,255,0) 2px 4px),
+        linear-gradient(180deg, var(--felt-dark), var(--felt));
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 84px) env(safe-area-inset-left);
+    }
+    .wrap { min-height: 100dvh; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    h1 { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: 0.02em; color: var(--accent); text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+    .btn { appearance: none; border: 1px solid rgba(234,179,8,.3); background: rgba(0,0,0,.35); color: var(--ink); padding: 10px 12px; border-radius: 14px; font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.35); backdrop-filter: blur(4px); }
+    .btn:disabled { opacity: .6; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 6px; flex: 1; align-content: center; justify-items: center; }
+    @media (min-width: 640px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; } h1 { font-size: 30px; } }
+    .die { position: relative; width: min(26vw, 120px); aspect-ratio: 1 / 1; background: var(--die-normal); border-radius: 16px; border: 2px solid var(--die-stroke); display: grid; place-items: center; box-shadow: 0 18px 36px rgba(0,0,0,.55), 0 2px 0 rgba(255,255,255,.08) inset; transition: transform .15s ease, box-shadow .2s ease; overflow: hidden; }
+    .die:not(.locked):active { transform: scale(.98); }
+    .tag { position: absolute; right: -6px; top: -6px; font-size: 11px; border-radius: 999px; padding: 4px 8px; display: inline-flex; align-items: center; gap: 6px; background: rgba(0,0,0,.35); color: var(--ink); border: 1px solid rgba(234,179,8,.3); user-select: none; backdrop-filter: blur(4px); }
+    .locked { outline: 4px solid rgba(234,179,8,.35); }
+    .locked .tag { background: rgba(234,179,8,.8); color: #1a1a1a; border-color: rgba(234,179,8,1); }
+    svg { width: 76%; height: 76%; display:block; }
+    .rollFX { position:absolute; inset:0; background: linear-gradient(135deg, rgba(255,255,255,.35), rgba(255,255,255,.07)); }
+    @keyframes wobble { 0% { transform: rotate(0deg); } 20% { transform: rotate(10deg); } 40% { transform: rotate(-8deg); } 60% { transform: rotate(6deg); } 80% { transform: rotate(-5deg); } 100% { transform: rotate(0deg); } }
+    .rolling { animation: wobble .8s ease-in-out infinite; }
+    .footerBar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); backdrop-filter: blur(10px); }
+    .footerInner { max-width: 900px; margin: 0 auto; background: rgba(0,0,0,.45); border: 1px solid rgba(234,179,8,.25); border-radius: 16px; box-shadow: 0 10px 24px rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; }
+    .primary { background: var(--accent); color: #1a1a1a; border-color: transparent; padding: 12px 18px; border-radius: 14px; font-weight: 900; letter-spacing: .01em; box-shadow: 0 6px 16px rgba(234,179,8,.35); }
+    .primary:disabled { background: var(--accent-weak); box-shadow:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Sloubi</h1>
+      <button id="resetBtn" class="btn">Réinitialiser</button>
+    </header>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="footerBar">
+    <div class="footerInner">
+      <button id="rollBtn" class="primary">Lancer</button>
+    </div>
+  </div>
+
+  <script>
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const PIPS = {
+      1: [[50, 50]],
+      2: [[25, 25], [75, 75]],
+      3: [[25, 25], [50, 50], [75, 75]],
+      4: [[25, 25], [75, 25], [25, 75], [75, 75]],
+      5: [[25, 25], [75, 25], [50, 50], [25, 75], [75, 75]],
+      6: [[25, 25], [75, 25], [25, 50], [75, 50], [25, 75], [75, 75]],
+    };
+    const rand1to6 = () => Math.floor(Math.random() * 6) + 1;
+    const grid = document.getElementById('grid');
+    const rollBtn = document.getElementById('rollBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const dice = Array.from({ length: 5 }, () => ({ value: rand1to6(), locked: false, el: null, svg: null }));
+
+    function dieFill(locked){ 
+      const cs = getComputedStyle(document.documentElement);
+      return (locked ? cs.getPropertyValue('--die-locked') : cs.getPropertyValue('--die-normal')).trim();
+    }
+    function dieStroke(){ 
+      const cs = getComputedStyle(document.documentElement);
+      return cs.getPropertyValue('--die-stroke').trim() || '#d8d4c9';
+    }
+    function pipFill(){ 
+      const cs = getComputedStyle(document.documentElement);
+      return cs.getPropertyValue('--pip').trim() || '#000';
+    }
+
+    function buildSvg(value, locked) {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', '5'); rect.setAttribute('y', '5'); rect.setAttribute('width', '90'); rect.setAttribute('height', '90'); rect.setAttribute('rx', '12');
+      rect.setAttribute('fill', dieFill(locked));
+      rect.setAttribute('stroke', dieStroke()); rect.setAttribute('stroke-width', '2');
+      svg.appendChild(rect);
+      PIPS[value].forEach(([cx, cy]) => {
+        const c = document.createElementNS(SVG_NS, 'circle');
+        c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', 7);
+        c.setAttribute('fill', pipFill());
+        svg.appendChild(c);
+      });
+      return svg;
+    }
+    function refreshSvg(svg, value, locked) {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', '5'); rect.setAttribute('y', '5'); rect.setAttribute('width', '90'); rect.setAttribute('height', '90'); rect.setAttribute('rx', '12');
+      rect.setAttribute('fill', dieFill(locked));
+      rect.setAttribute('stroke', dieStroke()); rect.setAttribute('stroke-width', '2');
+      svg.appendChild(rect);
+      PIPS[value].forEach(([cx, cy]) => {
+        const c = document.createElementNS(SVG_NS, 'circle');
+        c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', 7);
+        c.setAttribute('fill', pipFill());
+        svg.appendChild(c);
+      });
+    }
+
+    function makeDie(idx) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'die';
+
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'Libre';
+      btn.appendChild(tag);
+
+      const svg = buildSvg(dice[idx].value, dice[idx].locked);
+      btn.appendChild(svg);
+
+      const fx = document.createElement('div');
+      fx.className = 'rollFX'; fx.hidden = true;
+      btn.appendChild(fx);
+
+      btn.addEventListener('click', () => {
+        if (rolling) return;
+        dice[idx].locked = !dice[idx].locked;
+        btn.classList.toggle('locked', dice[idx].locked);
+        tag.textContent = dice[idx].locked ? 'Bloqué' : 'Libre';
+        refreshSvg(svg, dice[idx].value, dice[idx].locked);
+      });
+
+      dice[idx].el = btn;
+      dice[idx].svg = svg;
+      grid.appendChild(btn);
+    }
+
+    dice.forEach((_, i) => makeDie(i));
+
+    let rolling = false;
+    let interval = null;
+
+    function startRolling() {
+      rolling = true;
+      rollBtn.disabled = true;
+      dice.forEach(d => {
+        if (!d.locked) {
+          d.el.classList.add('rolling');
+          d.el.querySelector('.rollFX').hidden = false;
+        }
+      });
+      interval = setInterval(() => {
+        dice.forEach(d => {
+          if (!d.locked) {
+            d.value = rand1to6();
+            refreshSvg(d.svg, d.value, d.locked);
+          }
+        });
+      }, 90);
+      const duration = 1100 + Math.random() * 700;
+      setTimeout(stopRolling, duration);
+    }
+
+    function stopRolling() {
+      clearInterval(interval);
+      interval = null;
+      dice.forEach(d => {
+        if (!d.locked) {
+          d.value = rand1to6();
+          refreshSvg(d.svg, d.value, d.locked);
+        }
+        d.el.classList.remove('rolling');
+        d.el.querySelector('.rollFX').hidden = true;
+      });
+      rolling = false;
+      rollBtn.disabled = false;
+    }
+
+    rollBtn.addEventListener('click', () => {
+      if (rolling) return;
+      const hasUnlocked = dice.some(d => !d.locked);
+      if (!hasUnlocked) return;
+      startRolling();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      if (rolling) return;
+      dice.forEach(d => { d.value = rand1to6(); d.locked = false; refreshSvg(d.svg, d.value, d.locked); d.el.classList.remove('locked'); d.el.querySelector('.tag').textContent = 'Libre'; });
+      rollBtn.disabled = false;
+    });
+
+    if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    }
+  </script>
+</body>
+</html>
